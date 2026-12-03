@@ -35,6 +35,7 @@ const STABLE_SYMBOLS = new Set([
   'usdp', 'gusd', 'lusd', 'frax', 'usdd', 'usdx', 'eurs', 'eurc', 'xaut', 'paxg',
   'eurcv', 'eure', 'euroc', 'xsgd', 'gyen', 'zarp', 'brz', 'audd', 'nzds', 'tryb',
   'ngnc', 'mxnt', 'cadc', 'chfau', 'jpyc', 'krw1', 'sgd1', 'hkd1', 'gbpt',
+  'sofid', 'xusd', 'ausd', 'usd0', 'usda', 'usdn', 'usdm', 'usdh', 'usdo', 'usdr',
 ]);
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));

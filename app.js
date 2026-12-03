@@ -4,8 +4,8 @@
 import { MODEL, buildBoard, comparables, briefFor, fmtUsd, fmtPrice, fmtPct } from './radar-core.js';
 
 const params = new URLSearchParams(location.search);
-const CG = params.get('cg') || 'https://api.coingecko.com/api/v3';
-const RPC = params.get('rpc') || 'https://api.mainnet-beta.solana.com';
+const CG = 'https://api.coingecko.com/api/v3';
+const RPC = 'https://api.mainnet-beta.solana.com';
 const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 const TOKEN_2022 = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
 const DEMO_WALLET = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM'; // public exchange hot wallet — rich, always active
@@ -52,7 +52,7 @@ const RPC_ENDPOINTS = [
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function rpc(method, params = []) {
-  const endpoints = params && RPC !== RPC_ENDPOINTS[0] ? [RPC] : RPC_ENDPOINTS;
+  const endpoints = RPC_ENDPOINTS;
   let lastErr = null;
   for (const endpoint of endpoints) {
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -94,6 +94,29 @@ function pushAlert(text) {
   state.alerts.unshift({ at: new Date(), text });
   state.alerts = state.alerts.slice(0, 12);
   renderAlerts();
+}
+
+/* ---------- snapshot fallback ----------
+   A real CoinGecko snapshot captured at build time, so the demo renders genuine
+   market research even where the live API is unreachable. The live scan replaces
+   it as soon as the API answers; the status line always says which is shown. */
+
+async function loadSnapshot() {
+  try {
+    const res = await fetch('snapshot.json');
+    if (!res.ok) return;
+    const snap = await res.json();
+    const trendingIds = new Set((snap.trending || []).map((c) => c.item.id));
+    state.trending = snap.trending || [];
+    state.solPrice = snap.solana || null;
+    state.board = buildBoard(snap.markets || [], trendingIds);
+    state.lastScan = new Date(snap.captured_at);
+    renderBoard();
+    renderTrending();
+    renderSolStrip();
+    agentPass(new Map());
+    setStatus(`Showing market snapshot captured ${state.lastScan.toLocaleString()} — live scan running… · Data by CoinGecko API`, 'warn');
+  } catch { /* no snapshot: live scan only */ }
 }
 
 /* ---------- market scan ---------- */
@@ -429,7 +452,7 @@ document.addEventListener('DOMContentLoaded', () => {
   renderAlerts();
   renderDetail();
   renderNetwork();
-  scan().then(() => {
+  loadSnapshot().then(() => scan()).then(() => {
     loadWallet();
     if (params.get('demo') === '1' && state.board.length) {
       // Demo landing: open the top token's brief and seed a watchlist entry.
