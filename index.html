@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RadarAgent — Solana Long-Tail Market Agent</title>
+<meta name="description" content="An AI market agent for Solana's long tail: live CoinGecko research, radar scoring, wallet monitoring and decisions. Data by CoinGecko API.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">◎</div>
+    <div>
+      <h1>RadarAgent</h1>
+      <p class="tag">Solana long-tail market agent — research, monitor, decide</p>
+    </div>
+    <a class="credit" href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko API</a>
+  </div>
+  <div class="strip">
+    <span id="solprice">SOL —</span>
+    <span id="network">Solana mainnet · connecting…</span>
+  </div>
+  <div class="controls">
+    <button id="scanbtn" class="primary">Scan now</button>
+    <button id="autobtn">Auto-scan: OFF</button>
+    <input id="search" type="search" placeholder="Search tokens…">
+    <label class="ctl">Min score <input id="minscore" type="number" min="0" max="100" value="0"></label>
+    <select id="mode">
+      <option value="all">All tokens</option>
+      <option value="gainers">Gainers (24h)</option>
+      <option value="alerts">Agent alerts</option>
+      <option value="watch">My watchlist</option>
+    </select>
+  </div>
+  <p id="status" class="status">Ready. The agent scores 200 Solana-ecosystem tokens on every scan.</p>
+  <div class="trending"><span class="tlabel">Trending on CoinGecko:</span> <span id="trending"></span></div>
+</header>
+
+<main>
+  <section class="board-wrap">
+    <h2>Radar board <span class="hint">ranked by radar-3 score · momentum + liquidity + maturity + trend</span></h2>
+    <div id="board"><p class="empty">Scanning…</p></div>
+  </section>
+
+  <aside>
+    <section class="card" id="detail-card">
+      <h2>Agent brief</h2>
+      <div id="detail"><p class="empty">Select a token to read the agent brief.</p></div>
+    </section>
+
+    <section class="card">
+      <h2>Wallet watch <span class="hint">Solana mainnet, read-only</span></h2>
+      <div class="walletrow">
+        <input id="walletaddr" type="text" spellcheck="false" placeholder="Solana wallet address">
+        <button id="walletbtn">Read wallet</button>
+      </div>
+      <div class="walletrow quick">
+        <button id="demobtn">Demo wallet (public, active)</button>
+        <button id="mybtn">My agent wallet</button>
+      </div>
+      <div id="walletout"><p class="empty">The agent reads balances, token accounts and recent activity for any Solana address, values holdings with CoinGecko prices, and flags new transactions between checks.</p></div>
+    </section>
+
+    <section class="card">
+      <h2>Alerts</h2>
+      <ul id="alerts" class="feed"></ul>
+    </section>
+
+    <section class="card">
+      <h2>Agent decision log</h2>
+      <ul id="decisions" class="feed"></ul>
+    </section>
+
+    <section class="card">
+      <h2>How scoring works</h2>
+      <p class="small">Radar-3 evolves Token Radar's transparent model. Every token is scored by the same function — nothing is special-cased:</p>
+      <ul class="small">
+        <li><b>Momentum (0–40)</b> — weighted 1h/24h/7d price change (0.5 / 0.35 / 0.15).</li>
+        <li><b>Liquidity (0–25)</b> — 24h volume vs market cap on a log scale; thin books score near zero.</li>
+        <li><b>Maturity (0–20)</b> — market-cap rank band; deep long-tail tokens carry more risk.</li>
+        <li><b>Trend (0–15)</b> — presence on CoinGecko's trending list.</li>
+      </ul>
+      <p class="small">Decisions: <b>ALERT</b> at score ≥ 70 with a momentum spike, <b>WATCH</b> at ≥ 45, <b>IGNORE</b> when volume is under 1% of market cap or the score is weak. The agent never trades and never signs — it researches, monitors and explains.</p>
+      <div class="keyrow">
+        <input id="apikey" type="password" placeholder="Optional: CoinGecko API key (higher limits)">
+        <button id="savekey">Save key</button>
+      </div>
+      <p class="small">Works keyless with public rate limits. A free CoinGecko demo or Analyst key raises the limits; it is stored only in this browser.</p>
+    </section>
+  </aside>
+</main>
+
+<footer>
+  <p><b>Data by CoinGecko API</b> · Solana data via public mainnet RPC · Read-only research tool — not financial advice.</p>
+  <p>RadarAgent evolved from Token Radar (radar-2): the sealed-snapshot scorer became a live agent over CoinGecko market data and Solana chain state. Built for the Superteam × CoinGecko Long Tail hackathon, AI Agents track.</p>
+</footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
