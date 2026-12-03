@@ -19,7 +19,7 @@ turns that static scorer into a live agent:
 
 | | Token Radar (radar-2) | RadarAgent (radar-3) |
 |---|---|---|
-| Data | Sealed snapshot file | **Live CoinGecko API** (markets, trending, token prices) |
+| Data | Sealed snapshot file | **Live CoinGecko API** (markets, trending, token prices), auto-refreshing; a real CoinGecko snapshot captured at build time renders instantly and is replaced by live data as soon as the API answers (the status line always says which is shown) |
 | Universe | Pre-token protocols | **200 Solana-ecosystem tokens**, refreshed per scan |
 | Model | Peer FDV/TVL × growth × maturity × breadth | Momentum × liquidity × maturity × trend — same transparent style, live inputs |
 | Output | Static ranked board | Ranked board **+ agent briefs, alerts, watchlist, decision log** |
@@ -62,6 +62,12 @@ Public mainnet JSON-RPC: `getEpochInfo`, `getBlockHeight`, `getBalance`,
 `getTokenAccountsByOwner` (SPL Token + Token-2022, jsonParsed),
 `getSignaturesForAddress`, with endpoint fallback and 429 backoff. All reads;
 no wallet connection, no signing.
+
+## Screenshots
+
+![Radar board and agent brief](screenshots/board-and-brief.png)
+
+![Solana wallet watch](screenshots/wallet-watch.png)
 
 ## Run it
 
