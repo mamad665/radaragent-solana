@@ -101,15 +101,19 @@ function pushAlert(text) {
 async function scan() {
   setStatus('Scanning live markets…');
   try {
-    const [p1, p2, trending, sol] = await Promise.all([
+    const [p1r, p2r, trendingR, solR] = await Promise.allSettled([
       cg('/coins/markets?vs_currency=usd&category=solana-ecosystem&order=market_cap_desc&per_page=100&page=1&sparkline=true&price_change_percentage=1h,24h,7d'),
       cg('/coins/markets?vs_currency=usd&category=solana-ecosystem&order=market_cap_desc&per_page=100&page=2&sparkline=true&price_change_percentage=1h,24h,7d'),
       cg('/search/trending'),
       cg('/simple/price?ids=solana&vs_currencies=usd&include_24hr_change=true'),
     ]);
+    const p1 = p1r.status === 'fulfilled' ? p1r.value : [];
+    const p2 = p2r.status === 'fulfilled' ? p2r.value : [];
+    if (!p1.length && !p2.length) throw new Error(p1r.reason?.message || 'markets unavailable');
+    const trending = trendingR.status === 'fulfilled' ? trendingR.value : { coins: [] };
+    if (solR.status === 'fulfilled') state.solPrice = solR.value.solana;
     const trendingIds = new Set((trending.coins || []).map((c) => c.item.id));
     state.trending = trending.coins || [];
-    state.solPrice = sol.solana;
     const prevScores = new Map(state.board.map((r) => [r.token.id, r.score]));
     state.board = buildBoard([...p1, ...p2], trendingIds);
     state.lastScan = new Date();
@@ -118,7 +122,8 @@ async function scan() {
     renderSolStrip();
     agentPass(prevScores);
     checkWatchlist();
-    setStatus(`Live scan complete ${state.lastScan.toLocaleTimeString()} · ${state.board.length} Solana-ecosystem tokens scored · Data by CoinGecko API`, 'ok');
+    const partial = p1r.status !== 'fulfilled' || p2r.status !== 'fulfilled' || trendingR.status !== 'fulfilled';
+    setStatus(`Live scan complete ${state.lastScan.toLocaleTimeString()} · ${state.board.length} Solana-ecosystem tokens scored${partial ? ' (partial data — one feed was rate-limited)' : ''} · Data by CoinGecko API`, partial ? 'warn' : 'ok');
   } catch (e) {
     if (e.message === 'rate-limited') {
       setStatus('CoinGecko rate limit hit — showing last good data. Add a free API key below for higher limits, or wait a minute.', 'warn');
@@ -313,6 +318,21 @@ async function priceByMint(mint) {
   } catch { return null; }
 }
 
+const KNOWN_MINTS = {
+  EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: 'USDC',
+  Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: 'USDT',
+  So11111111111111111111111111111111111111112: 'wSOL',
+  JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN: 'JUP',
+  DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263: 'BONK',
+  EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm: 'WIF',
+  J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn: 'JTO',
+  mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So: 'mSOL',
+  bSo13r4TkiE4KumL71LsHTPpL2euBYLFx6h9HP3piy1: 'bSOL',
+  HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3: 'PYTH',
+  '7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs': 'ETH (Wormhole)',
+  '3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh': 'BTC (Wormhole)',
+};
+
 async function loadWallet() {
   const address = $('walletaddr').value.trim() || DEMO_WALLET;
   state.wallet.address = address;
@@ -323,23 +343,30 @@ async function loadWallet() {
     const t22 = await rpc('getTokenAccountsByOwner', [address, { programId: TOKEN_2022 }, { encoding: 'jsonParsed' }]);
     const sigs = await rpc('getSignaturesForAddress', [address, { limit: 8 }]);
     const sol = lamports.value / 1e9;
-    const accounts = [...classic.value, ...t22.value]
+    const all = [...classic.value, ...t22.value]
       .map((a) => {
         const info = a.account.data.parsed.info;
-        return { mint: info.mint, amount: info.tokenAmount.uiAmount ?? 0, decimals: info.tokenAmount.decimals };
+        return { mint: info.mint, amount: info.tokenAmount.uiAmount ?? 0, decimals: info.tokenAmount.decimals, symbol: KNOWN_MINTS[info.mint] || null };
       })
-      .filter((a) => a.amount > 0)
-      .sort((a, b) => b.amount - a.amount)
-      .slice(0, 15);
+      .filter((a) => a.amount > 0);
+    const totalAccounts = all.length;
+    // Price known majors first (real value), then the largest remaining balances.
+    const known = all.filter((a) => a.symbol);
+    const rest = all.filter((a) => !a.symbol).sort((a, b) => b.amount - a.amount);
+    const accounts = [...known, ...rest].slice(0, 15);
 
+    if (!state.solPrice) {
+      try { state.solPrice = (await cg('/simple/price?ids=solana&vs_currencies=usd&include_24hr_change=true')).solana; renderSolStrip(); } catch { /* keep null */ }
+    }
     const solUsd = state.solPrice?.usd ?? null;
     let total = solUsd ? sol * solUsd : 0;
     const priced = [];
     for (const a of accounts) {
-      const px = await priceByMint(a.mint);
+      const px = a.mint === 'So11111111111111111111111111111111111111112' ? solUsd : await priceByMint(a.mint);
       const val = px != null ? px * a.amount : null;
       if (val != null) total += val;
       priced.push({ ...a, px, val });
+      await sleep(120);
     }
     const rows = priced.sort((a, b) => (b.val ?? -1) - (a.val ?? -1)).slice(0, 12);
 
@@ -354,15 +381,15 @@ async function loadWallet() {
     $('walletout').innerHTML = `
       <div class="grid">
         <div><span>SOL balance</span><b>${sol.toFixed(4)} SOL${solUsd ? ` · ${fmtUsd(sol * solUsd)}` : ''}</b></div>
-        <div><span>Token accounts (non-zero)</span><b>${accounts.length}${accounts.length === 12 ? '+' : ''}</b></div>
+        <div><span>Token accounts (non-zero)</span><b>${totalAccounts.toLocaleString()}</b></div>
         <div><span>Estimated wallet value</span><b>${fmtUsd(total)}</b></div>
       </div>
-      ${rows.length ? `<table class="wtable"><thead><tr><th>Token mint</th><th>Amount</th><th>Price</th><th>Value</th></tr></thead><tbody>
-        ${rows.map((r) => `<tr><td class="mono">${r.mint.slice(0, 6)}…${r.mint.slice(-4)}</td><td>${r.amount.toLocaleString('en-US', { maximumFractionDigits: 4 })}</td><td>${r.px != null ? fmtPrice(r.px) : '—'}</td><td>${r.val != null ? fmtUsd(r.val) : '—'}</td></tr>`).join('')}
-      </tbody></table>` : '<p class="empty">No non-zero token accounts. Try another address — the agent reads any Solana wallet, read-only.</p>'}
+      ${rows.length ? `<table class="wtable"><thead><tr><th>Token</th><th>Amount</th><th>Price</th><th>Value</th></tr></thead><tbody>
+        ${rows.map((r) => `<tr><td class="mono">${r.symbol ? `<b>${r.symbol}</b> ` : ''}${r.mint.slice(0, 6)}…${r.mint.slice(-4)}</td><td>${r.amount.toLocaleString('en-US', { maximumFractionDigits: 4 })}</td><td>${r.px != null ? fmtPrice(r.px) : '—'}</td><td>${r.val != null ? fmtUsd(r.val) : '—'}</td></tr>`).join('')}
+      </tbody></table><p class="small">Top holdings by value; ${totalAccounts.toLocaleString()} non-zero token accounts in total. Prices via CoinGecko token_price.</p>` : '<p class="empty">No non-zero token accounts. Try another address — the agent reads any Solana wallet, read-only.</p>'}
       <h4>Recent activity</h4>
       <ul class="sigs">${sigs.map((s) => `<li><a href="https://explorer.solana.com/tx/${s.signature}" target="_blank" rel="noopener">${s.signature.slice(0, 12)}…</a> ${s.err ? '<span class="down">failed</span>' : '<span class="up">confirmed</span>'} <time>${s.blockTime ? new Date(s.blockTime * 1000).toLocaleString() : ''}</time></li>`).join('') || '<li class="empty">No recent transactions.</li>'}</ul>`;
-    logDecision('SCAN', `Wallet ${address.slice(0, 4)}…${address.slice(-4)}`, `${sol.toFixed(4)} SOL, ${accounts.length} token accounts, est. ${fmtUsd(total)}`);
+    logDecision('SCAN', `Wallet ${address.slice(0, 4)}…${address.slice(-4)}`, `${sol.toFixed(4)} SOL, ${totalAccounts.toLocaleString()} token accounts, est. ${fmtUsd(total)}`);
   } catch (e) {
     $('walletout').innerHTML = `<p class="empty">Could not read that wallet: ${e.message}. Check the address and try again.</p>`;
   }
